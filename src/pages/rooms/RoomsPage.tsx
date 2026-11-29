@@ -3,6 +3,7 @@ import { useAuth } from '../../context/AuthContext';
 import { api, fetchAll, formatMoney } from '../../api/client';
 import { Lease, Room, RoomFormData, RoomImage, RoomStatus, User } from '../../types';
 import { StatusBadge } from '../../components/Common/StatusBadge';
+import { RoomPhoto } from '../../components/Common/RoomPhoto';
 import { Field } from '../../components/Common/Field';
 import { Modal } from '../../components/Common/Modal';
 import { LoadingState, EmptyState, ErrorState } from '../../components/Common/States';
@@ -70,6 +71,7 @@ export const RoomsPage: React.FC<RoomsPageProps> = ({ announce, onNavigate }) =>
   const [imagePreviews, setImagePreviews] = useState<string[]>([]);
   const [existingImages, setExistingImages] = useState<RoomImage[]>([]);
   const [deletingImageId, setDeletingImageId] = useState<number | null>(null);
+  const [replacingImageId, setReplacingImageId] = useState<number | null>(null);
 
   useEffect(() => {
     const urls = roomImages.map((file) => URL.createObjectURL(file));
@@ -198,6 +200,31 @@ export const RoomsPage: React.FC<RoomsPageProps> = ({ announce, onNavigate }) =>
       announce(err.message || 'Could not delete photo.', 'error');
     } finally {
       setDeletingImageId(null);
+    }
+  };
+
+  const handleReplaceExistingImage = async (imageId: number, file?: File) => {
+    if (!editingRoom || !file) return;
+    if (file.size > 2 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)) {
+      announce('Choose a JPG, PNG, or WEBP photo no larger than 2 MB.', 'error');
+      return;
+    }
+
+    setReplacingImageId(imageId);
+    try {
+      const form = new FormData();
+      form.append('image', file);
+      const response = await api<RoomApiResponse>(`/rooms/${editingRoom.id}/images/${imageId}/replace`, { method: 'POST', body: form });
+      const updatedRoom = unwrapRoom(response);
+      const updatedImages = updatedRoom.images || [];
+      setExistingImages(updatedImages);
+      setRooms((previous) => previous.map((room) => room.id === editingRoom.id ? { ...room, images: updatedImages } : room));
+      setEditingRoom((previous) => previous ? { ...previous, images: updatedImages } : null);
+      announce('Photo replaced successfully.');
+    } catch (error: any) {
+      announce(error.message || 'Could not replace photo.', 'error');
+    } finally {
+      setReplacingImageId(null);
     }
   };
 
@@ -779,12 +806,12 @@ export const RoomsPage: React.FC<RoomsPageProps> = ({ announce, onNavigate }) =>
           </Field>
 
           <Field
-            label="Room photos (JPG or PNG, up to 2 MB each)"
+            label="Room photos (JPG, PNG, or WEBP, up to 2 MB each)"
             hint={`Maximum 8 photos total per room. Current total: ${existingImages.length + roomImages.length}/8.`}
           >
             <input
               type="file"
-              accept="image/jpeg,image/png,.jpg,.jpeg,.png"
+              accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp"
               multiple
               disabled={existingImages.length + roomImages.length >= 8}
               onChange={(event) => {
@@ -796,10 +823,10 @@ export const RoomsPage: React.FC<RoomsPageProps> = ({ announce, onNavigate }) =>
                   return;
                 }
                 const invalidFile = selected.find(
-                  (file) => file.size > 2 * 1024 * 1024 || !['image/jpeg', 'image/png'].includes(file.type)
+                  (file) => file.size > 2 * 1024 * 1024 || !['image/jpeg', 'image/png', 'image/webp'].includes(file.type)
                 );
                 if (invalidFile) {
-                  announce('Each photo must be a JPG or PNG file no larger than 2 MB.', 'error');
+                  announce('Each photo must be a JPG, PNG, or WEBP file no larger than 2 MB.', 'error');
                   event.target.value = '';
                   return;
                 }
@@ -822,13 +849,21 @@ export const RoomsPage: React.FC<RoomsPageProps> = ({ announce, onNavigate }) =>
                 <div className="room-photo-preview-grid">
                   {existingImages.map((image, index) => (
                     <div className="room-photo-preview-item" key={`existing-${image.id}`}>
-                      <img src={image.url} alt={`Saved room photo ${index + 1}`} />
+                      <RoomPhoto src={image.url} alt={`Saved room photo ${index + 1}`} />
                       <span className="room-photo-badge">Saved</span>
+                      <label className="button secondary sm room-photo-replace" aria-label={`Replace saved photo ${index + 1}`}>
+                        {replacingImageId === image.id ? 'Replacing…' : 'Replace'}
+                        <input type="file" accept="image/jpeg,image/png,image/webp,.jpg,.jpeg,.png,.webp" disabled={Boolean(replacingImageId) || isSaving} onChange={(event) => {
+                          const file = event.target.files?.[0];
+                          void handleReplaceExistingImage(image.id, file);
+                          event.target.value = '';
+                        }} />
+                      </label>
                       <button
                         type="button"
                         className="button danger-outline sm"
                         aria-label={`Delete saved photo ${index + 1}`}
-                        disabled={deletingImageId === image.id || isSaving}
+                        disabled={deletingImageId === image.id || replacingImageId === image.id || isSaving}
                         onClick={() => handleDeleteExistingImage(image.id)}
                       >
                         {deletingImageId === image.id ? 'Deleting…' : 'Remove'}
@@ -879,7 +914,7 @@ export const RoomsPage: React.FC<RoomsPageProps> = ({ announce, onNavigate }) =>
           return <div className="room-detail">
             <div className="room-detail-gallery">
               {selectedPhoto ? <div className="room-gallery-stage">
-                <img src={selectedPhoto.url} alt={`${detailRoom.title} photo ${detailPhotoIndex + 1}`} onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=800&q=80'; }} />
+                <RoomPhoto src={selectedPhoto.url} alt={`${detailRoom.title} photo ${detailPhotoIndex + 1}`} />
                 {photos.length > 1 && <>
                   <button type="button" className="room-gallery-arrow previous" onClick={() => movePhoto(-1)} aria-label="Previous room photo">‹</button>
                   <button type="button" className="room-gallery-arrow next" onClick={() => movePhoto(1)} aria-label="Next room photo">›</button>
@@ -910,7 +945,7 @@ export const RoomsPage: React.FC<RoomsPageProps> = ({ announce, onNavigate }) =>
             {showRoomGallery && <div className="room-gallery-lightbox" role="dialog" aria-modal="true" aria-label="Room photo gallery" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowRoomGallery(false); }}>
               <button type="button" className="room-gallery-lightbox-close" onClick={() => setShowRoomGallery(false)} aria-label="Close gallery">×</button>
               {photos.length > 1 && <button type="button" className="room-gallery-arrow previous" onClick={() => movePhoto(-1)} aria-label="Previous room photo">‹</button>}
-              {selectedPhoto && <img src={selectedPhoto.url} alt={`${detailRoom.title} photo ${detailPhotoIndex + 1}`} onError={(e) => { e.currentTarget.onerror = null; e.currentTarget.src = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=800&q=80'; }} />}
+              {selectedPhoto && <RoomPhoto src={selectedPhoto.url} alt={`${detailRoom.title} photo ${detailPhotoIndex + 1}`} />}
               {photos.length > 1 && <button type="button" className="room-gallery-arrow next" onClick={() => movePhoto(1)} aria-label="Next room photo">›</button>}
               <span className="room-gallery-lightbox-count">{detailPhotoIndex + 1} / {photos.length}</span>
             </div>}

@@ -6,6 +6,7 @@ import { StatusBadge } from '../../components/Common/StatusBadge';
 import { Modal } from '../../components/Common/Modal';
 import { BootstrapIcon } from '../../components/Common/BootstrapIcon';
 import { formatBusinessDate, getTodayDateString } from '../../utils/date';
+import { RoomPhoto } from '../../components/Common/RoomPhoto';
 
 interface LandlordDashboardProps {
   data: LandlordDashboardData;
@@ -264,19 +265,15 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                   const roomInquiries = inquiries.filter((inq) => inq.room_id === room.id && inq.status === 'pending');
                   const imageUrl = room.images && room.images.length > 0
                     ? room.images[0].url
-                    : 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=360&q=80';
+                    : '';
 
                   return (
                     <div key={room.id} className="rumaya-room-row">
                       <div className="room-img-container">
-                        <img
+                        <RoomPhoto
                           src={imageUrl}
                           alt={room.title}
                           className="room-thumb-img"
-                          onError={(e) => {
-                            e.currentTarget.onerror = null;
-                            e.currentTarget.src = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=360&q=80';
-                          }}
                         />
                       </div>
 
@@ -519,13 +516,9 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
               <div className="room-detail-gallery">
                 {selectedPhoto ? (
                   <div className="room-gallery-stage">
-                    <img
+                    <RoomPhoto
                       src={selectedPhoto.url}
                       alt={`${detailRoom.title} photo ${detailPhotoIndex + 1}`}
-                      onError={(e) => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.src = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=800&q=80';
-                      }}
                     />
                     {photos.length > 1 && (
                       <>
@@ -640,13 +633,9 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                     </button>
                   )}
                   {selectedPhoto && (
-                    <img
+                    <RoomPhoto
                       src={selectedPhoto.url}
                       alt={`${detailRoom.title} photo ${detailPhotoIndex + 1}`}
-                      onError={(e) => {
-                        e.currentTarget.onerror = null;
-                        e.currentTarget.src = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=800&q=80';
-                      }}
                     />
                   )}
                   {photos.length > 1 && (

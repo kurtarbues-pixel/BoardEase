@@ -424,6 +424,7 @@ h3 {
 .room-detail-gallery { min-width: 0; }
 .room-gallery-stage { height: clamp(260px, 42vw, 440px); position: relative; overflow: hidden; border-radius: 14px; background: #080d17; }
 .room-gallery-stage > img { width: 100%; height: 100%; display: block; object-fit: contain; }
+.room-gallery-stage > .room-photo-missing { width: 100%; height: 100%; }
 .room-gallery-arrow { position: absolute; z-index: 2; top: 50%; transform: translateY(-50%); width: 42px; height: 42px; display: grid; place-items: center; border: 0; border-radius: 50%; background: rgba(10, 15, 26, .76); color: #fff; font-size: 30px; line-height: 1; cursor: pointer; box-shadow: 0 3px 14px rgba(0,0,0,.24); }
 .room-gallery-arrow:hover { background: rgba(10, 15, 26, .94); }
 .room-gallery-arrow.previous { left: 14px; }
@@ -431,6 +432,7 @@ h3 {
 .room-gallery-count { position: absolute; right: 14px; bottom: 14px; z-index: 2; padding: 9px 13px; border: 0; border-radius: 999px; background: rgba(255,255,255,.96); color: #1f2937; font-weight: 700; cursor: pointer; box-shadow: 0 2px 10px rgba(0,0,0,.2); }
 .room-gallery-lightbox { position: fixed; z-index: 3000; inset: 0; display: flex; align-items: center; justify-content: center; padding: 64px; background: rgba(3, 7, 15, .96); }
 .room-gallery-lightbox > img { max-width: min(100%, 1400px); max-height: calc(100vh - 100px); object-fit: contain; border-radius: 8px; }
+.room-gallery-lightbox > .room-photo-missing { width: min(100%, 900px); min-height: min(60vh, 520px); border-radius: 8px; }
 .room-gallery-lightbox .room-gallery-arrow { width: 52px; height: 52px; background: rgba(255,255,255,.16); }
 .room-gallery-lightbox-close { position: absolute; top: 22px; right: 26px; width: 46px; height: 46px; border: 0; border-radius: 50%; background: rgba(255,255,255,.16); color: white; font-size: 32px; cursor: pointer; }
 .room-gallery-lightbox-count { position: absolute; bottom: 20px; left: 50%; transform: translateX(-50%); color: #fff; font-weight: 600; }
@@ -494,9 +496,13 @@ h3 {
 .room-photo-counter { font-size: 0.8rem; font-weight: 700; color: var(--primary); background: var(--surface-alt); padding: 3px 8px; border-radius: 6px; }
 .room-photo-preview-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(105px, 1fr)); gap: 10px; margin-top: 8px; }
 .room-photo-preview-grid > img, .room-photo-preview-item img { display: block; width: 100%; height: 88px; object-fit: cover; object-position: center; border-radius: 9px; background: var(--surface-alt); }
+.room-photo-preview-item > .room-photo-missing { width: 100%; height: 88px; border-radius: 9px; }
+.room-photo-missing { display: grid; place-items: center; min-width: 0; min-height: 80px; padding: 8px; background: var(--surface-alt); color: var(--muted); text-align: center; font-size: .85rem; overflow-wrap: anywhere; }
 .room-photo-preview-item { min-width: 0; display: flex; flex-direction: column; gap: 6px; position: relative; }
 .room-photo-badge { position: absolute; top: 4px; left: 4px; background: rgba(0, 0, 0, 0.65); color: #fff; font-size: 0.68rem; font-weight: 600; padding: 2px 5px; border-radius: 4px; backdrop-filter: blur(4px); }
 .room-photo-preview-item .button { width: 100%; justify-content: center; }
+.room-photo-replace { position: relative; cursor: pointer; }
+.room-photo-replace input { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0, 0, 0, 0); white-space: nowrap; border: 0; }
 .landing-page { min-height: 100vh; padding: 28px clamp(20px, 7vw, 100px) 64px; background: radial-gradient(ellipse at 75% 25%, color-mix(in srgb, var(--accent) 11%, transparent), transparent 36%), var(--page); }
 .landing-top { display: flex; align-items: center; justify-content: space-between; max-width: 1180px; margin: auto; }
 .landing-hero { max-width: 1180px; margin: clamp(80px, 14vh, 150px) auto 60px; }

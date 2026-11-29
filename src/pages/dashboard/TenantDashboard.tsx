@@ -7,6 +7,7 @@ import { formatBusinessDate, formatBusinessDateTime } from '../../utils/date';
 import { Modal } from '../../components/Common/Modal';
 import { Field } from '../../components/Common/Field';
 import { BootstrapIcon } from '../../components/Common/BootstrapIcon';
+import { RoomPhoto } from '../../components/Common/RoomPhoto';
 
 interface TenantDashboardProps {
   rooms: Room[];
@@ -312,9 +313,8 @@ export const TenantDashboard: React.FC<TenantDashboardProps> = ({
               {(() => {
                 const photos = activeLease.room?.images || [];
                 const photoIndex = photos.length ? activeLeasePhotoIndex % photos.length : 0;
-                const photoUrl = photos[photoIndex]?.url || 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=700&q=80';
                 return <>
-                  <img src={photoUrl} alt={`${activeLease.room?.title || 'Room'} photo ${photoIndex + 1}`} className="hero-room-img" />
+                  <RoomPhoto src={photos[photoIndex]?.url || ''} alt={`${activeLease.room?.title || 'Room'} photo ${photoIndex + 1}`} className="hero-room-img" />
                   {photos.length > 1 && <>
                     <button type="button" className="room-gallery-arrow previous" onClick={() => setActiveLeasePhotoIndex((index) => (index - 1 + photos.length) % photos.length)} aria-label="Previous room photo">‹</button>
                     <button type="button" className="room-gallery-arrow next" onClick={() => setActiveLeasePhotoIndex((index) => (index + 1) % photos.length)} aria-label="Next room photo">›</button>
@@ -323,7 +323,7 @@ export const TenantDashboard: React.FC<TenantDashboardProps> = ({
                   {showLeaseGallery && <div className="room-gallery-lightbox" role="dialog" aria-modal="true" aria-label="Room photo gallery" onMouseDown={(event) => { if (event.target === event.currentTarget) setShowLeaseGallery(false); }}>
                     <button type="button" className="room-gallery-lightbox-close" onClick={() => setShowLeaseGallery(false)} aria-label="Close gallery">×</button>
                     <button type="button" className="room-gallery-arrow previous" onClick={() => setActiveLeasePhotoIndex((index) => (index - 1 + photos.length) % photos.length)} aria-label="Previous room photo">‹</button>
-                    <img src={photoUrl} alt={`${activeLease.room?.title || 'Room'} photo ${photoIndex + 1}`} />
+                    <RoomPhoto src={photos[photoIndex]?.url || ''} alt={`${activeLease.room?.title || 'Room'} photo ${photoIndex + 1}`} />
                     <button type="button" className="room-gallery-arrow next" onClick={() => setActiveLeasePhotoIndex((index) => (index + 1) % photos.length)} aria-label="Next room photo">›</button>
                     <span className="room-gallery-lightbox-count">{photoIndex + 1} / {photos.length}</span>
                   </div>}
@@ -664,7 +664,7 @@ export const TenantDashboard: React.FC<TenantDashboardProps> = ({
                         {paginatedRooms.map((room) => {
                           const imageUrl = room.images && room.images.length > 0
                             ? room.images[0].url
-                            : 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=360&q=80';
+                            : '';
 
                           const hasPendingInquiry = inquiries.some(
                             (inq) => inq.room_id === room.id && inq.status === 'pending'
@@ -675,14 +675,10 @@ export const TenantDashboard: React.FC<TenantDashboardProps> = ({
                             <div key={room.id} className="rumaya-room-row">
                               {/* Left Thumbnail with Badge */}
                               <div className="room-img-container">
-                                <img
+                                <RoomPhoto
                                   src={imageUrl}
                                   alt={room.title}
                                   className="room-thumb-img"
-                                  onError={(e) => {
-                                    e.currentTarget.onerror = null;
-                                    e.currentTarget.src = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=360&q=80';
-                                  }}
                                 />
                               </div>
 
