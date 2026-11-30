@@ -266,14 +266,24 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                   const currentLeases = room.current_leases || [];
                   const effectiveStatus = room.occupancy_status === 'occupied' ? 'occupied' : room.status === 'occupied' ? 'vacant' : room.status;
                   const roomInquiries = inquiries.filter((inq) => inq.room_id === room.id && inq.status === 'pending');
+                  const fallbackImageUrl = 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=360&q=80';
                   const imageUrl = room.images && room.images.length > 0
                     ? room.images[0].url
-                    : 'https://images.unsplash.com/photo-1522708323590-d24dbb6b0267?auto=format&fit=crop&w=360&q=80';
+                    : fallbackImageUrl;
 
                   return (
                     <div key={room.id} className="rumaya-room-row">
                       <div className="room-img-container">
-                        <img src={imageUrl} alt={room.title} className="room-thumb-img" />
+                        <img
+                          src={imageUrl}
+                          alt={room.title}
+                          className="room-thumb-img"
+                          onError={(e) => {
+                            if (e.currentTarget.src !== fallbackImageUrl) {
+                              e.currentTarget.src = fallbackImageUrl;
+                            }
+                          }}
+                        />
                       </div>
 
                       <div className="room-main-info">
