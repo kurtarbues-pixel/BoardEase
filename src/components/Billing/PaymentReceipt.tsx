@@ -3,6 +3,7 @@ import { downloadProtectedPdf, formatMoney } from '../../api/client';
 import { Invoice, PaymentRecord } from '../../types';
 import { Modal } from '../Common/Modal';
 import { formatBusinessDateTime } from '../../utils/date';
+import { formatSpaceIdentifier } from '../../utils/roomTerminology';
 
 interface PaymentReceiptProps {
   payment: PaymentRecord | null;
@@ -18,6 +19,17 @@ export const PaymentReceipt: React.FC<PaymentReceiptProps> = ({ payment, invoice
     maya_simulated: 'Maya (Simulated)',
     bank_transfer_simulated: 'Bank Transfer (Simulated)',
   };
+  const invoicePurpose = (value?: Invoice) => {
+    if (!value) return '—';
+    const labels: Record<string, string> = {
+      regular: 'Rent & additional charges',
+      first_month_rent: "First month's rent",
+      security_deposit: 'Security deposit',
+      reservation_fee: 'Reservation fee',
+      other_upfront: value.description || 'Other upfront charge',
+    };
+    return labels[value.invoice_type || 'regular'] || value.description || 'Rental payment';
+  };
   const downloadReceipt = async () => {
     if (!payment) return;
     try { await downloadProtectedPdf(`/payments/${payment.id}/receipt.pdf`, `BoardEase-Receipt-${payment.reference_number || payment.id}.pdf`); }
@@ -32,11 +44,12 @@ export const PaymentReceipt: React.FC<PaymentReceiptProps> = ({ payment, invoice
       <dl>
         <div><dt>Reference number</dt><dd>{payment.reference_number || 'Recorded manually'}</dd></div>
         <div><dt>Invoice</dt><dd>{invoice?.invoice_number || (invoice ? `INV-${String(invoice.id).padStart(6, '0')}` : '—')} · {invoice?.billing_period || '—'}</dd></div>
-        <div><dt>Room</dt><dd>{invoice?.lease?.room?.room_number ? `Room ${invoice.lease.room.room_number}` : '—'}</dd></div>
+        <div><dt>Rental space</dt><dd>{invoice?.lease?.room?.room_number ? formatSpaceIdentifier(invoice.lease.room.room_number) : '—'}</dd></div>
         <div><dt>Payment method</dt><dd>{methodLabels[payment.method] || payment.method}</dd></div>
         <div><dt>Amount</dt><dd>{formatMoney(payment.amount)}</dd></div>
-        <div><dt>Monthly rent</dt><dd>{formatMoney(invoice?.base_rent)}</dd></div>
-        <div><dt>Additional charges</dt><dd>{formatMoney(invoice?.additional_charges_total)}</dd></div>
+        <div><dt>{invoicePurpose(invoice)}</dt><dd>{formatMoney(invoice?.base_rent)}</dd></div>
+        {invoice?.description && <div><dt>Description</dt><dd>{invoice.description}</dd></div>}
+        {(!invoice?.invoice_type || invoice.invoice_type === 'regular') && <div><dt>Additional charges</dt><dd>{formatMoney(invoice?.additional_charges_total)}</dd></div>}
         <div><dt>Invoice total</dt><dd>{formatMoney(invoice?.total_amount_due)}</dd></div>
         {invoice?.charges?.map((charge) => <div key={charge.id}><dt>{charge.description || charge.category}</dt><dd>{formatMoney(charge.amount)}</dd></div>)}
         <div><dt>Transaction status</dt><dd>{succeeded ? 'Succeeded' : 'Failed'}</dd></div>

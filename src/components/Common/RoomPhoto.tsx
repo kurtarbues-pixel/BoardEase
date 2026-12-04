@@ -6,6 +6,7 @@ interface RoomPhotoProps {
   className?: string;
 }
 
+/** Shows a neutral placeholder when a listing's saved photo is missing or unavailable. */
 export const RoomPhoto: React.FC<RoomPhotoProps> = ({ src, alt, className }) => {
   const [failed, setFailed] = useState(false);
 

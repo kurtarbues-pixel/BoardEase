@@ -8,9 +8,15 @@ export interface Inquiry {
   room_id: number;
   tenant_id: number;
   message?: string | null;
+  requested_spaces?: number;
+  occupant_count?: number | null;
+  renter_type?: string | null;
+  occupant_arrangement?: string | null;
+  expected_length_of_stay?: string | null;
   desired_start_date?: string | null;
   desired_end_date?: string | null;
   status: InquiryStatus;
+  lease_id?: number | null;
   created_at?: string;
   updated_at?: string;
   offer_expires_at?: string | null;

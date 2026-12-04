@@ -6,6 +6,7 @@ import { StatusBadge } from '../../components/Common/StatusBadge';
 import { Modal } from '../../components/Common/Modal';
 import { BootstrapIcon } from '../../components/Common/BootstrapIcon';
 import { formatBusinessDate, getTodayDateString } from '../../utils/date';
+import { formatSpaceIdentifier } from '../../utils/roomTerminology';
 import { RoomPhoto } from '../../components/Common/RoomPhoto';
 
 interface LandlordDashboardProps {
@@ -67,7 +68,8 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
       (room.location && room.location.toLowerCase().includes(searchTerm.toLowerCase()));
 
     const matchesType = typeFilter === 'all' || room.type === typeFilter;
-    const matchesStatus = statusFilter === 'all' || room.status === statusFilter;
+    const effectiveStatus = room.occupancy_status === 'occupied' ? 'occupied' : room.status === 'occupied' ? 'vacant' : room.status;
+    const matchesStatus = statusFilter === 'all' || effectiveStatus === statusFilter;
 
     return matchesSearch && matchesType && matchesStatus;
   });
@@ -116,9 +118,9 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
               <BootstrapIcon name="building" />
             </div>
             <div className="rumaya-stat-text">
-              <span className="rumaya-stat-label">Total Rooms</span>
+              <span className="rumaya-stat-label">Recorded Maximum Capacity</span>
               <h3 className="rumaya-stat-val">{data.occupancy.total}</h3>
-              <span className="rumaya-sub-label">{data.available_rooms} Units Available</span>
+              <span className="rumaya-sub-label">{data.available_rooms} units available · {data.occupancy.available_spaces ?? 0} individual spaces available</span>
             </div>
           </div>
           <button
@@ -163,7 +165,7 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
               <span className="rumaya-stat-label">Occupancy Rate</span>
               <h3 className="rumaya-stat-val">{occPercent}%</h3>
               <span className="rumaya-sub-label">
-                {data.occupancy.occupied} of {data.occupancy.total} Occupied
+                {data.occupancy.occupied} of {data.occupancy.total} spaces occupied ({data.occupancy.occupied_rooms ?? 0} units)
               </span>
             </div>
           </div>
@@ -226,7 +228,7 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                 <BootstrapIcon name="search" className="search-icon" />
                 <input
                   type="text"
-                  placeholder="Search room number, title, or address…"
+                  placeholder="Search unit / space identifier, listing title, or address…"
                   value={searchTerm}
                   onChange={(e) => setSearchTerm(e.target.value)}
                   className="rumaya-search-input"
@@ -238,7 +240,7 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                 onChange={(e) => setTypeFilter(e.target.value)}
                 className="rumaya-select"
               >
-                <option value="all">All Room Types</option>
+                <option value="all">All Accommodation Types</option>
                 {roomTypes.map((t) => (
                   <option key={t} value={t}>{t}</option>
                 ))}
@@ -252,6 +254,7 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                 <option value="all">All Statuses</option>
                 <option value="available">Available</option>
                 <option value="occupied">Occupied</option>
+                <option value="vacant">Vacant</option>
                 <option value="reserved">Reserved (24h Hold)</option>
                 <option value="maintenance">Maintenance</option>
               </select>
@@ -261,7 +264,8 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
             <div className="rumaya-rooms-list">
               {filteredRooms.length > 0 ? (
                 filteredRooms.map((room) => {
-                  const activeLease = leases.find((l) => l.room_id === room.id && l.status === 'active');
+                  const currentLeases = room.current_leases || [];
+                  const effectiveStatus = room.occupancy_status === 'occupied' ? 'occupied' : room.status === 'occupied' ? 'vacant' : room.status;
                   const roomInquiries = inquiries.filter((inq) => inq.room_id === room.id && inq.status === 'pending');
                   const imageUrl = room.images && room.images.length > 0
                     ? room.images[0].url
@@ -270,26 +274,23 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                   return (
                     <div key={room.id} className="rumaya-room-row">
                       <div className="room-img-container">
-                        <RoomPhoto
-                          src={imageUrl}
-                          alt={room.title}
-                          className="room-thumb-img"
-                        />
+                        <RoomPhoto src={imageUrl} alt={room.title} className="room-thumb-img" />
                       </div>
 
                       <div className="room-main-info">
                         <div className="room-badge-row">
                           <span className="room-type-tag">{room.type || 'Standard'}</span>
-                          <StatusBadge status={room.status} />
+                          <StatusBadge status={effectiveStatus === 'vacant' ? 'Vacant' : effectiveStatus} />
                         </div>
-                        <h4 className="room-title-heading">
-                          Room {room.room_number} — {room.title}
-                        </h4>
+                        <h4 className="room-title-heading">{room.title || 'Untitled listing'}</h4>
+                        <p className="room-identifier-text">
+                          Unit / Space Identifier: {room.room_number ? formatSpaceIdentifier(room.room_number) : 'Not provided'}
+                        </p>
                         <p className="room-loc-text">
                           <BootstrapIcon name="geo" /> {room.location || 'Main Boarding House'}
                         </p>
                         <div className="room-amenities-pills">
-                          {room.amenities && room.amenities.slice(0, 3).map((a, i) => (
+                          {room.amenities && room.amenities.map((a, i) => (
                             <span key={i} className="amenity-chip">{a}</span>
                           ))}
                         </div>
@@ -303,7 +304,7 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                         <div className="metric-box">
                           <span className="metric-label">Tenant</span>
                           <span className="metric-sub">
-                            {activeLease ? activeLease.tenant?.name || 'Occupied' : 'Vacant'}
+                            {currentLeases.length ? currentLeases.map((lease) => lease.tenant?.name || 'Tenant name unavailable').join(', ') : 'Vacant'}
                           </span>
                         </div>
                         <div className="metric-box">
@@ -372,7 +373,7 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
                     <div className="pending-inq-top">
                       <div>
                         <strong>{inq.tenant?.name || 'Applicant'}</strong>
-                        <span className="inq-room-tag">Room {inq.room?.room_number}</span>
+                        <span className="inq-room-tag">{inq.room?.room_number ? formatSpaceIdentifier(inq.room.room_number) : 'Room'}</span>
                       </div>
                       <span className="inq-time">
                         {inq.created_at ? formatBusinessDate(inq.created_at) : 'New'}
@@ -508,8 +509,8 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
           const selectedPhoto = photos[detailPhotoIndex] || photos[0];
           const movePhoto = (direction: number) =>
             setDetailPhotoIndex((index) => (index + direction + photos.length) % photos.length);
-          const activeLease = leases.find((l) => l.room_id === detailRoom.id && l.status === 'active');
-          const roomInquiries = inquiries.filter((inq) => inq.room_id === detailRoom.id);
+          const activeLeases = detailRoom.current_leases || [];
+          const activeApplications = inquiries.filter((inquiry) => inquiry.room_id === detailRoom.id && ['pending', 'approved'].includes(inquiry.status.toLowerCase()));
 
           return (
             <div className="room-detail">
@@ -554,8 +555,8 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
               </div>
 
               <div className="room-detail-copy">
-                <StatusBadge status={detailRoom.status} />
-                <h3>Room {detailRoom.room_number} · {detailRoom.location}</h3>
+                <StatusBadge status={detailRoom.status === 'occupied' && detailRoom.occupancy_status === 'vacant' ? 'Vacant' : detailRoom.occupancy_status === 'occupied' ? 'occupied' : detailRoom.status} />
+                <h3>{detailRoom.room_number ? formatSpaceIdentifier(detailRoom.room_number) : 'Room'} · {detailRoom.location}</h3>
                 <strong className="room-price">
                   {formatMoney(detailRoom.price)} <small>per month</small>
                 </strong>
@@ -583,21 +584,21 @@ export const LandlordDashboard: React.FC<LandlordDashboardProps> = ({
 
                 {/* Lease & Tenant Summary */}
                 <div className="room-detail-landlord" style={{ marginTop: '16px' }}>
-                  <strong>Occupancy & Tenant Information</strong>
-                  {activeLease ? (
-                    <>
-                      <span>Active Tenant: <strong>{activeLease.tenant?.name || 'Assigned'}</strong></span>
-                      {activeLease.tenant?.email && <span>Email: {activeLease.tenant.email}</span>}
-                      {activeLease.tenant?.phone && <span>Phone: {activeLease.tenant.phone}</span>}
-                      <span>Lease Period: {activeLease.start_date} {activeLease.end_date ? `to ${activeLease.end_date}` : '(Ongoing)'}</span>
-                      <span>Agreed Rent: {formatMoney(activeLease.monthly_rent)}/mo</span>
-                    </>
-                  ) : (
-                    <span className="muted">Currently vacant. No active tenant lease.</span>
+                  <strong>Current occupants</strong>
+                  {activeLeases.length ? activeLeases.map((lease) => (
+                    <div className="room-occupant-item" key={lease.id}>
+                      <strong>{lease.tenant?.name || 'Tenant name unavailable'}</strong>
+                      <span>Lease status: Active</span>
+                      <span>Start: {formatBusinessDate(lease.start_date)}</span>
+                      <span>End: {lease.end_date ? formatBusinessDate(lease.end_date) : 'Ongoing'}</span>
+                      <span>Monthly rent: {formatMoney(lease.monthly_rent)}</span>
+                    </div>
+                  )) : (
+                    <span className="muted">Vacant. There is no active lease for this room.</span>
                   )}
-                  {roomInquiries.length > 0 && (
+                  {activeApplications.length > 0 && (
                     <span style={{ marginTop: '6px', fontSize: '0.85rem' }}>
-                      Pending/Active Inquiries: {roomInquiries.length}
+                      Active applications (not current occupants): {activeApplications.length}
                     </span>
                   )}
                 </div>

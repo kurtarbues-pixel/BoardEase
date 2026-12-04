@@ -7,27 +7,32 @@ import { Field } from '../../components/Common/Field';
 import { Modal } from '../../components/Common/Modal';
 import { StatusBadge } from '../../components/Common/StatusBadge';
 import { formatBusinessDate } from '../../utils/date';
+import { getTodayDateString } from '../../utils/date';
 import { LoadingState, EmptyState, ErrorState } from '../../components/Common/States';
 import { SimulatedPaymentModal } from '../../components/Billing/SimulatedPaymentModal';
 import { PaymentHistory } from '../../components/Billing/PaymentHistory';
 import { PaymentReceipt } from '../../components/Billing/PaymentReceipt';
 import { createUuid } from '../../utils/uuid';
+import { formatSpaceIdentifier } from '../../utils/roomTerminology';
 
 interface BillingPageProps {
   announce: (message: string, kind?: 'success' | 'error' | 'warning' | 'info') => void;
+  initialInvoiceId?: number | null;
 }
 
 const chargeCategoryLabel = (charge: Charge) => charge.utility_type
   ? `${charge.utility_type.charAt(0).toUpperCase()}${charge.utility_type.slice(1)} utility`
   : charge.category;
 
-export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
+export const BillingPage: React.FC<BillingPageProps> = ({ announce, initialInvoiceId = null }) => {
   const { user } = useAuth();
   const isTenant = user?.role === 'tenant';
-  const canManage = user?.role === 'admin' || user?.role === 'landlord' || user?.role === 'staff';
+  const isAdmin = user?.role === 'admin';
+  const canManage = user?.role === 'landlord' || user?.role === 'staff';
 
   const [leases, setLeases] = useState<Lease[]>([]);
   const [invoices, setInvoices] = useState<Invoice[]>([]);
+  const [highlightedInvoiceId, setHighlightedInvoiceId] = useState<number | null>(null);
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
 
@@ -57,6 +62,14 @@ export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
   const [receiptInvoice, setReceiptInvoice] = useState<Invoice | undefined>();
 
   const loadData = useCallback(async () => {
+    // Admins use aggregate platform reports and must not load transaction rows.
+    if (isAdmin) {
+      setInvoices([]);
+      setLeases([]);
+      setLoading(false);
+      return;
+    }
+
     setLoading(true);
     setError('');
     try {
@@ -77,11 +90,26 @@ export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
     } finally {
       setLoading(false);
     }
-  }, [isTenant]);
+  }, [isAdmin, isTenant]);
 
   useEffect(() => {
     loadData();
   }, [loadData]);
+
+  useEffect(() => {
+    if (!initialInvoiceId || loading || !invoices.some((invoice) => Number(invoice.id) === initialInvoiceId)) return;
+    setHighlightedInvoiceId(initialInvoiceId);
+    const timer = window.setTimeout(() => {
+      document.getElementById(`billing-invoice-${initialInvoiceId}`)?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    }, 80);
+    return () => window.clearTimeout(timer);
+  }, [initialInvoiceId, invoices, loading]);
+
+  // App routing already sends Admins to Reports. Keep this component safe if
+  // it is ever mounted directly or by a future route change.
+  if (isAdmin) {
+    return <section className="feature-page"><EmptyState message="Individual invoices and payment histories are available in landlord and tenant accounts. View platform financial summaries in Reports & Analytics." /></section>;
+  }
 
   const handleGenerateInvoices = async () => {
     if (!invoiceDate) {
@@ -93,19 +121,19 @@ export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
       announce('Please choose a valid invoice date.', 'warning');
       return;
     }
-    if (!window.confirm(`Generate or update invoices for ${billingPeriod}?`)) return;
+    if (!window.confirm(`Generate or update invoices for ${billingPeriod} with a due date of ${formatBusinessDate(invoiceDate)}?`)) return;
 
     setGenerating(true);
     try {
-      const result = await api<{ period: string; created: number; updated: number }>(
+      const result = await api<{ period: string; due_date: string; created: number; updated: number; skipped_paid?: number }>(
         '/invoices/generate',
         {
           method: 'POST',
-          body: { period: invoiceDate },
+          body: { period: billingPeriod, due_date: invoiceDate },
         }
       );
       announce(
-        `Invoices generated for ${result.period}: ${result.created} created, ${result.updated} updated.`
+        `Invoices for ${result.period} use due date ${formatBusinessDate(result.due_date)}: ${result.created} created, ${result.updated} updated${result.skipped_paid ? `, ${result.skipped_paid} paid invoice(s) left unchanged` : ''}.`
       );
       await loadData();
     } catch (err: any) {
@@ -236,6 +264,16 @@ export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
   const outstandingInvoices = invoices.filter((invoice) => Number(invoice.balance) > 0 && invoice.status.toLowerCase() !== 'paid');
   const paidInvoices = invoices.filter((invoice) => Number(invoice.balance) <= 0 || invoice.status.toLowerCase() === 'paid');
   const totalOutstanding = outstandingInvoices.reduce((total, invoice) => total + Number(invoice.balance || 0), 0);
+  const invoicePurpose = (invoice: Invoice) => {
+    const labels: Record<string, string> = {
+      regular: 'Rent & additional charges',
+      first_month_rent: "First month's rent",
+      security_deposit: 'Security deposit',
+      reservation_fee: 'Reservation fee',
+      other_upfront: invoice.description || 'Other upfront charge',
+    };
+    return labels[invoice.invoice_type || 'regular'] || invoice.description || 'Rental payment';
+  };
 
   const pendingCharges = leases.flatMap((lease) =>
     (lease.charges || [])
@@ -280,7 +318,7 @@ export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
                   </option>
                   {activeLeases.map((l) => (
                     <option key={l.id} value={l.id}>
-                      {l.tenant?.name} · Room {l.room?.room_number}
+                      {l.tenant?.name} · {l.room?.room_number ? formatSpaceIdentifier(l.room.room_number) : 'Room'}
                     </option>
                   ))}
                 </select>
@@ -341,7 +379,7 @@ export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
             description="Create or update billing statements for all active leases for a given month."
           >
             <div className="generate-tool-box">
-              <Field label="Invoice date" required><input type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} required aria-describedby="invoice-date-hint" /></Field>
+              <Field label="Invoice due date" required><input type="date" value={invoiceDate} onChange={(e) => setInvoiceDate(e.target.value)} required aria-describedby="invoice-date-hint" /></Field>
               <button
                 type="button"
                 className="button primary"
@@ -352,7 +390,7 @@ export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
               </button>
             </div>
             <p className="hint-text" id="invoice-date-hint">
-              Any pending canteen or appliance charges for active leases will be attached into this month's invoice.
+              Invoices will be generated for the selected date's month and use the selected date as their due date. Pending charges for active leases will be included.
             </p>
           </Panel>
         </div>
@@ -370,16 +408,18 @@ export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
               <article><span>Total outstanding</span><strong>{formatMoney(totalOutstanding)}</strong></article>
               <article><span>Payment records</span><strong>{invoices.reduce((count, invoice) => count + (invoice.payments?.length || 0), 0)}</strong></article>
             </div>
-            <Panel title="Outstanding invoices" description="Review rent and additional charges before starting a simulated payment." className="spaced-panel">
+            <Panel title="Outstanding invoices" description="Pay rent, agreed upfront amounts, and additional charges before or on their due dates. Payments are simulated." className="spaced-panel">
               {outstandingInvoices.length === 0 ? <EmptyState
                 title={invoices.length ? 'No payment due' : 'No invoices yet'}
                 message={invoices.length ? 'Your invoices are settled. Paid statements and receipts are listed below.' : 'No invoices are currently linked to your account. New invoices will appear here when issued.'}
               /> : <div className="tenant-outstanding-list">
-                {outstandingInvoices.map((invoice) => <article className="tenant-outstanding-card" key={invoice.id}>
-                  <div className="tenant-outstanding-heading"><div><strong>{invoice.invoice_number || `INV-${String(invoice.id).padStart(6, '0')}`}</strong><span>{invoice.lease?.room?.room_number ? `Room ${invoice.lease.room.room_number}` : 'Lease invoice'} · {invoice.billing_period} · Due {formatBusinessDate(invoice.due_date)}</span></div><StatusBadge status={invoice.status} /></div>
+                {outstandingInvoices.map((invoice) => <article id={`billing-invoice-${invoice.id}`} className={`tenant-outstanding-card${highlightedInvoiceId === invoice.id ? ' billing-invoice-notification-target' : ''}`} key={invoice.id}>
+                  <div className="tenant-outstanding-heading"><div><strong>{invoice.invoice_number || `INV-${String(invoice.id).padStart(6, '0')}`}</strong><span>{invoice.lease?.room?.room_number ? formatSpaceIdentifier(invoice.lease.room.room_number) : 'Lease invoice'} · {invoice.billing_period} · Due {formatBusinessDate(invoice.due_date)}</span><small className="muted">{invoicePurpose(invoice)}{invoice.description && invoice.invoice_type !== 'other_upfront' ? ` · ${invoice.description}` : ''}</small></div><div className="tenant-invoice-statuses">{invoice.due_date > getTodayDateString() && <StatusBadge status="Upcoming payment" size="sm" />}<StatusBadge status={invoice.status} /></div></div>
                   <div className="tenant-invoice-breakdown">
-                    <div><span>Rent</span><strong>{formatMoney(invoice.base_rent)}</strong></div>
-                    <div><span>Additional charges</span><strong>{formatMoney(invoice.additional_charges_total)}</strong></div>
+                    {(!invoice.invoice_type || invoice.invoice_type === 'regular') ? <>
+                      <div><span>Rent</span><strong>{formatMoney(invoice.base_rent)}</strong></div>
+                      <div><span>Additional charges</span><strong>{formatMoney(invoice.additional_charges_total)}</strong></div>
+                    </> : <div><span>{invoicePurpose(invoice)}</span><strong>{formatMoney(invoice.base_rent || invoice.total_amount_due)}</strong></div>}
                     {invoice.charges?.map((charge) => <div className="tenant-invoice-charge" key={charge.id}><span>{charge.description || charge.category}</span><strong>{formatMoney(charge.amount)}</strong></div>)}
                     <div><span>Total invoice</span><strong>{formatMoney(invoice.total_amount_due)}</strong></div>
                     <div><span>Paid</span><strong>{formatMoney(invoice.amount_paid)}</strong></div>
@@ -398,7 +438,7 @@ export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
                 </article>)}
               </div>}
             </Panel>
-            {paidInvoices.length > 0 && <Panel title="Paid invoices" description="Download statements for invoices that have been settled." className="spaced-panel"><div className="table-scroll"><table><thead><tr><th>Invoice</th><th>Billing period</th><th>Room</th><th>Total</th><th>Paid</th><th>Balance</th><th>Due date</th><th>Document</th></tr></thead><tbody>{paidInvoices.map((invoice) => <tr key={invoice.id}><td>{invoice.invoice_number || `INV-${String(invoice.id).padStart(6, '0')}`}</td><td>{invoice.billing_period}</td><td>{invoice.lease?.room?.room_number ? `Room ${invoice.lease.room.room_number}` : '—'}</td><td>{formatMoney(invoice.total_amount_due)}</td><td>{formatMoney(invoice.amount_paid)}</td><td>{formatMoney(invoice.balance)}</td><td>{formatBusinessDate(invoice.due_date)}</td><td><button type="button" className="button secondary sm" onClick={() => void downloadInvoice(invoice)}>Download PDF</button></td></tr>)}</tbody></table></div></Panel>}
+            {paidInvoices.length > 0 && <Panel title="Paid invoices" description="Download statements for invoices that have been settled." className="spaced-panel"><div className="table-scroll"><table><thead><tr><th>Invoice</th><th>Payment type</th><th>Billing period</th><th>Rental space</th><th>Total</th><th>Paid</th><th>Balance</th><th>Due date</th><th>Document</th></tr></thead><tbody>{paidInvoices.map((invoice) => <tr id={`billing-invoice-${invoice.id}`} className={highlightedInvoiceId === invoice.id ? 'billing-invoice-notification-target' : undefined} key={invoice.id}><td>{invoice.invoice_number || `INV-${String(invoice.id).padStart(6, '0')}`}</td><td>{invoicePurpose(invoice)}</td><td>{invoice.billing_period}</td><td>{invoice.lease?.room?.room_number ? formatSpaceIdentifier(invoice.lease.room.room_number) : '—'}</td><td>{formatMoney(invoice.total_amount_due)}</td><td>{formatMoney(invoice.amount_paid)}</td><td>{formatMoney(invoice.balance)}</td><td>{formatBusinessDate(invoice.due_date)}</td><td><button type="button" className="button secondary sm" onClick={() => void downloadInvoice(invoice)}>Download PDF</button></td></tr>)}</tbody></table></div></Panel>}
           </>}
 
           {isTenant && (
@@ -414,7 +454,7 @@ export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
                   <table>
                     <thead>
                       <tr>
-                        <th>Room</th>
+                        <th>Rental space</th>
                         <th>Category</th>
                         <th>Billing Period</th>
                         <th>Description</th>
@@ -426,7 +466,7 @@ export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
                     <tbody>
                       {tenantCharges.map((charge) => (
                         <tr key={charge.id}>
-                          <td>Room {charge.lease?.room?.room_number || '—'}</td>
+                          <td>{charge.lease?.room?.room_number ? formatSpaceIdentifier(charge.lease.room.room_number) : '—'}</td>
                           <td><span className="category-tag">{chargeCategoryLabel(charge)}</span></td>
                           <td>{charge.billing_period || 'Unassigned'}</td>
                           <td>{charge.description || 'Additional charge'}</td>
@@ -455,7 +495,7 @@ export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
                     <thead>
                       <tr>
                         <th>Tenant</th>
-                        <th>Room</th>
+                        <th>Rental space</th>
                         <th>Category</th>
                         <th>Billing Period</th>
                         <th>Description</th>
@@ -469,7 +509,7 @@ export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
                           <td>
                             <strong>{charge.lease?.tenant?.name}</strong>
                           </td>
-                          <td>Room {charge.lease?.room?.room_number}</td>
+                          <td>{charge.lease?.room?.room_number ? formatSpaceIdentifier(charge.lease.room.room_number) : '—'}</td>
                           <td>
                             <span className="category-tag">{chargeCategoryLabel(charge)}</span>
                           </td>
@@ -510,8 +550,9 @@ export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
                     <tr>
                       <th>Invoice #</th>
                       <th>Tenant</th>
-                      <th>Room</th>
+                      <th>Rental space</th>
                       <th>Billing Period</th>
+                      <th>Payment Type</th>
                       <th>Base Rent</th>
                       <th>Other Charges</th>
                       <th>Total Due</th>
@@ -531,10 +572,11 @@ export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
                           <td>
                             <strong>{invoice.lease?.tenant?.name || 'Tenant'}</strong>
                           </td>
-                          <td>Room {invoice.lease?.room?.room_number}</td>
+                          <td>{invoice.lease?.room?.room_number ? formatSpaceIdentifier(invoice.lease.room.room_number) : '—'}</td>
                           <td>
                             <span className="period-badge">{invoice.billing_period}</span>
                           </td>
+                          <td>{invoicePurpose(invoice)}{invoice.description && invoice.invoice_type !== 'other_upfront' ? <small className="muted">{invoice.description}</small> : null}</td>
                           <td>{formatMoney(invoice.base_rent)}</td>
                           <td>{formatMoney(invoice.additional_charges_total)}</td>
                           <td>
@@ -596,7 +638,7 @@ export const BillingPage: React.FC<BillingPageProps> = ({ announce }) => {
                 <strong>Tenant:</strong> {paymentInvoice.lease?.tenant?.name}
               </p>
               <p>
-                <strong>Room:</strong> Room {paymentInvoice.lease?.room?.room_number}
+                <strong>Rental space:</strong> {paymentInvoice.lease?.room?.room_number ? formatSpaceIdentifier(paymentInvoice.lease.room.room_number) : '—'}
               </p>
               <p>
                 <strong>Period:</strong> {paymentInvoice.billing_period}

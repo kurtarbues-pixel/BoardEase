@@ -5,6 +5,10 @@ export interface LandlordDashboardData {
     occupied: number;
     total: number;
     percent: number;
+    occupied_rooms?: number;
+    total_rooms?: number;
+    available_spaces?: number;
+    reserved_spaces?: number;
   };
   available_rooms: number;
   reserved_rooms?: number;
@@ -49,6 +53,16 @@ export interface AdminDashboardData {
   finance: {
     monthly_billed: string | number;
     monthly_collected: string | number;
+    monthly_payments_count: number;
+    payments_recorded: number;
+    successful_payments_count: number;
+    total_collected: string | number;
+    security_deposits_collected?: string | number;
+    monthly_security_deposits_collected?: string | number;
+    outstanding_balance: string | number;
+    invoices_generated: number;
+    total_invoiced: string | number;
+    monthly_invoices_generated: number;
     overdue_count: number;
     overdue_amount: string | number;
   };

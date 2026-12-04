@@ -4,6 +4,7 @@ import { Invoice, PaymentRecord } from '../../types';
 import { Field } from '../Common/Field';
 import { Modal } from '../Common/Modal';
 import { createUuid } from '../../utils/uuid';
+import { formatSpaceIdentifier } from '../../utils/roomTerminology';
 
 interface SimulatedPaymentResult {
   payment: PaymentRecord;
@@ -25,6 +26,16 @@ export const SimulatedPaymentModal: React.FC<SimulatedPaymentModalProps> = ({ in
   const [submitting, setSubmitting] = useState(false);
   const [error, setError] = useState('');
   const [attemptId, setAttemptId] = useState(getAttemptId);
+  const invoicePurpose = (value: Invoice) => {
+    const labels: Record<string, string> = {
+      regular: 'Rent and additional charges',
+      first_month_rent: "First month's rent",
+      security_deposit: 'Security deposit',
+      reservation_fee: 'Reservation fee',
+      other_upfront: value.description || 'Other agreed upfront charge',
+    };
+    return labels[value.invoice_type || 'regular'] || value.description || 'Rental payment';
+  };
 
   useEffect(() => {
     if (invoice) {
@@ -64,10 +75,13 @@ export const SimulatedPaymentModal: React.FC<SimulatedPaymentModalProps> = ({ in
       <div className="simulated-payment-notice"><strong>Simulation only</strong><span>No real money will be charged or transferred.</span></div>
       <div className="payment-invoice-breakdown">
         <div><span>Invoice number</span><strong>{invoice.invoice_number || `INV-${String(invoice.id).padStart(6, '0')}`}</strong></div>
-        <div><span>Rental</span><strong>{invoice.lease?.room?.title || (invoice.lease?.room?.room_number ? `Room ${invoice.lease.room.room_number}` : 'Rental invoice')}</strong></div>
-        <div><span>Room / billing period</span><strong>{invoice.lease?.room?.room_number ? `Room ${invoice.lease.room.room_number} · ` : ''}{invoice.billing_period}</strong></div>
-        <div><span>Rent</span><strong>{formatMoney(invoice.base_rent)}</strong></div>
-        <div><span>Additional charges</span><strong>{formatMoney(invoice.additional_charges_total)}</strong></div>
+        <div><span>Rental</span><strong>{invoice.lease?.room?.title || (invoice.lease?.room?.room_number ? formatSpaceIdentifier(invoice.lease.room.room_number) : 'Rental invoice')}</strong></div>
+        <div><span>Rental space / billing period</span><strong>{invoice.lease?.room?.room_number ? `${formatSpaceIdentifier(invoice.lease.room.room_number)} · ` : ''}{invoice.billing_period}</strong></div>
+        {(!invoice.invoice_type || invoice.invoice_type === 'regular') ? <>
+          <div><span>Rent</span><strong>{formatMoney(invoice.base_rent)}</strong></div>
+          <div><span>Additional charges</span><strong>{formatMoney(invoice.additional_charges_total)}</strong></div>
+        </> : <div><span>{invoicePurpose(invoice)}</span><strong>{formatMoney(invoice.base_rent || invoice.total_amount_due)}</strong></div>}
+        {invoice.description && <div><span>Description</span><strong>{invoice.description}</strong></div>}
         <div><span>Total invoice</span><strong>{formatMoney(invoice.total_amount_due)}</strong></div>
         <div><span>Already paid</span><strong>{formatMoney(invoice.amount_paid)}</strong></div>
         <div className="payment-balance-row"><span>Outstanding balance</span><strong>{formatMoney(invoice.balance)}</strong></div>

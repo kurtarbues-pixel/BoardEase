@@ -1,8 +1,10 @@
-const API_ROOT = import.meta.env.VITE_API_URL || (
-  typeof window !== 'undefined' && (window.location.hostname === 'localhost' || window.location.hostname === '127.0.0.1')
-    ? '/api'
-    : 'https://backend-bh-production.up.railway.app/api'
-);
+declare global {
+  interface Window {
+    __BOARDEASE_CONFIG__?: { apiUrl?: string };
+  }
+}
+
+const API_ROOT = window.__BOARDEASE_CONFIG__?.apiUrl || import.meta.env.VITE_API_URL || '/api';
 const TOKEN_KEY = 'bhms-api-token';
 
 export function getToken(): string | null {

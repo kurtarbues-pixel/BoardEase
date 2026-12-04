@@ -127,10 +127,8 @@ export const AuthPage: React.FC<AuthPageProps> = ({ onSuccessNotice }) => {
         });
         onSuccessNotice?.(`Your ${accountRole} account was created. You are now logged in.`);
       } else {
-        const idVal = identifier.trim();
         await login({
-          identifier: idVal,
-          ...(idVal.includes('@') ? { email: idVal } : {}),
+          identifier: identifier.trim(),
           password,
         });
         onSuccessNotice?.('Signed in successfully.');

@@ -17,97 +17,107 @@ import { MessagesPage } from './pages/messages/MessagesPage';
 import { ReviewsPage } from './pages/reviews/ReviewsPage';
 import { NotificationsPage } from './pages/notifications/NotificationsPage';
 import { ReportsPage } from './pages/reports/ReportsPage';
-import { Role } from './types';
 
-const VALID_PAGES = [
-  'dashboard',
-  'accounts',
-  'rooms',
-  'leases',
-  'inquiries',
-  'billing',
-  'reports',
-  'maintenance',
-  'messages',
-  'reviews',
-  'activity',
-  'profile',
-  'notifications',
-] as const;
+const APP_PAGE_IDS = new Set([
+  'dashboard', 'accounts', 'rooms', 'leases', 'inquiries', 'billing', 'reports',
+  'maintenance', 'messages', 'reviews', 'activity', 'profile', 'notifications',
+]);
 
-type PageId = typeof VALID_PAGES[number];
-
-function resolvePageFromPath(pathname: string): PageId | null {
-  const clean = pathname.replace(/^\/+|\/+$/g, '').toLowerCase();
-  if ((VALID_PAGES as readonly string[]).includes(clean)) {
-    return clean as PageId;
-  }
-  return null;
+function pageFromLocation(): string | null {
+  const match = window.location.pathname.match(/^\/app\/([^/]+)\/?$/);
+  return match && APP_PAGE_IDS.has(match[1]) ? match[1] : null;
 }
 
-function getValidPageForUser(pageId: string, role?: Role): PageId {
-  if (!role) return 'dashboard';
-  if (role === 'tenant' && pageId === 'inquiries') return 'leases';
-  if (role === 'admin' && ['leases', 'billing'].includes(pageId)) return 'reports';
-  if (role === 'admin' && pageId === 'inquiries') return 'dashboard';
-  if (pageId === 'profile' || pageId === 'notifications') return pageId as PageId;
-  const isAllowed = NAV_ITEMS.some((item) => item.id === pageId && item.roles.includes(role));
-  return isAllowed ? (pageId as PageId) : 'dashboard';
+function appPagePath(pageId: string, rentalSection?: 'rental' | 'applications', reviewRoomId?: number | null, invoiceId?: number | null): string {
+  const params = new URLSearchParams();
+  if (pageId === 'leases' && rentalSection === 'applications') params.set('section', 'applications');
+  if (pageId === 'rooms' && reviewRoomId) params.set('review_room_id', String(reviewRoomId));
+  if (pageId === 'billing' && invoiceId && Number.isSafeInteger(invoiceId) && invoiceId > 0) params.set('invoice_id', String(invoiceId));
+  const query = params.size ? `?${params.toString()}` : '';
+  return `/app/${pageId}${query}`;
 }
 
 export const App: React.FC = () => {
   const { user, isLoading, logout } = useAuth();
   const logoutRef = useRef(logout);
   logoutRef.current = logout;
-
-  const [currentPage, setCurrentPage] = useState<PageId>(() => {
-    const fromUrl = resolvePageFromPath(window.location.pathname);
-    return fromUrl || 'dashboard';
+  const [currentPage, setCurrentPage] = useState<string>(() => pageFromLocation() || 'dashboard');
+  const [tenantRentalSection, setTenantRentalSection] = useState<'rental' | 'applications'>(() =>
+    new URLSearchParams(window.location.search).get('section') === 'applications' ? 'applications' : 'rental'
+  );
+  const [reviewRoomId, setReviewRoomId] = useState<number | null>(() => {
+    const value = Number(new URLSearchParams(window.location.search).get('review_room_id'));
+    return Number.isInteger(value) && value > 0 ? value : null;
   });
-  const [tenantRentalSection, setTenantRentalSection] = useState<'rental' | 'applications'>('rental');
+  const [billingInvoiceId, setBillingInvoiceId] = useState<number | null>(() => {
+    const value = Number(new URLSearchParams(window.location.search).get('invoice_id'));
+    return Number.isSafeInteger(value) && value > 0 ? value : null;
+  });
   const [messageLeaseId, setMessageLeaseId] = useState<number | null>(null);
-  const [isResetRoute, setIsResetRoute] = useState(window.location.pathname.replace(/\/+$/, '') === '/reset-password');
+  const [isResetRoute, setIsResetRoute] = useState(window.location.pathname === '/reset-password');
   const [notice, setNotice] = useState<NoticeData | null>(null);
   const noticeTimer = useRef<number | null>(null);
 
-  // Sync route and page state when authenticated user is loaded or changes role
+  const authResolutionComplete = useRef(false);
+  const previousAuthKey = useRef<string | null>(null);
   useEffect(() => {
-    if (!user) return;
+    if (isLoading) return;
+    const authKey = user ? `${user.id}:${user.role}` : null;
 
-    const fromUrl = resolvePageFromPath(window.location.pathname);
-    const validPage = getValidPageForUser(fromUrl || 'dashboard', user.role);
-
-    setCurrentPage(validPage);
-    setMessageLeaseId(null);
-
-    const canonicalPath = `/${validPage}`;
-    if (window.location.pathname !== canonicalPath) {
-      window.history.replaceState({}, '', canonicalPath);
-    }
-  }, [user?.id, user?.role]);
-
-  // Handle browser Back / Forward buttons (popstate)
-  useEffect(() => {
-    const handlePopState = () => {
-      const isReset = window.location.pathname.replace(/\/+$/, '') === '/reset-password';
-      setIsResetRoute(isReset);
-      if (isReset) return;
-
-      if (!user) return;
-
-      const fromUrl = resolvePageFromPath(window.location.pathname);
-      const validPage = getValidPageForUser(fromUrl || 'dashboard', user.role);
-      setCurrentPage(validPage);
-
-      const targetPath = `/${validPage}`;
-      if (window.location.pathname !== targetPath) {
-        window.history.replaceState({}, '', targetPath);
+    // Preserve a valid deep link on a normal refresh, but reset page state when
+    // signing in as a different account or ending the current session.
+    if (!authResolutionComplete.current) {
+      authResolutionComplete.current = true;
+      previousAuthKey.current = authKey;
+      if (user) {
+        const initialPage = pageFromLocation();
+        const allowed = initialPage === 'profile' || initialPage === 'notifications'
+          || NAV_ITEMS.some((item) => item.id === initialPage && item.roles.includes(user.role));
+        if (initialPage && allowed) {
+          setCurrentPage(initialPage);
+        } else {
+          setCurrentPage('dashboard');
+          window.history.replaceState({}, '', appPagePath('dashboard'));
+        }
       }
-    };
+      return;
+    }
 
-    window.addEventListener('popstate', handlePopState);
-    return () => window.removeEventListener('popstate', handlePopState);
-  }, [user]);
+    if (previousAuthKey.current === authKey) return;
+    previousAuthKey.current = authKey;
+    setCurrentPage('dashboard');
+    setTenantRentalSection('rental');
+    setMessageLeaseId(null);
+    if (user) window.history.replaceState({}, '', appPagePath('dashboard'));
+  }, [user?.id, user?.role, isLoading]);
+
+  useEffect(() => {
+    const syncLocation = () => {
+      const pathname = window.location.pathname.replace(/\/+$/, '') || '/';
+      setIsResetRoute(pathname === '/reset-password');
+      if (!user || pathname === '/reset-password') return;
+
+      const pageId = pageFromLocation();
+      const allowed = pageId === 'profile' || pageId === 'notifications'
+        || NAV_ITEMS.some((item) => item.id === pageId && item.roles.includes(user.role));
+      if (!pageId || !allowed) {
+        setCurrentPage('dashboard');
+        setTenantRentalSection('rental');
+        window.history.replaceState({}, '', appPagePath('dashboard'));
+        return;
+      }
+
+      setCurrentPage(pageId);
+      setTenantRentalSection(pageId === 'leases' && new URLSearchParams(window.location.search).get('section') === 'applications' ? 'applications' : 'rental');
+      const requestedRoom = Number(new URLSearchParams(window.location.search).get('review_room_id'));
+      setReviewRoomId(pageId === 'rooms' && Number.isInteger(requestedRoom) && requestedRoom > 0 ? requestedRoom : null);
+      const requestedInvoice = Number(new URLSearchParams(window.location.search).get('invoice_id'));
+      setBillingInvoiceId(pageId === 'billing' && Number.isSafeInteger(requestedInvoice) && requestedInvoice > 0 ? requestedInvoice : null);
+      setMessageLeaseId(null);
+    };
+    window.addEventListener('popstate', syncLocation);
+    return () => window.removeEventListener('popstate', syncLocation);
+  }, [user?.id, user?.role]);
 
   const announce = useCallback(
     (message: string, kind: 'success' | 'error' | 'warning' | 'info' = 'success') => {
@@ -150,41 +160,41 @@ export const App: React.FC = () => {
     );
   }
 
-  if (isResetRoute) {
-    return (
-      <ResetPasswordPage
-        onComplete={() => {
-          window.history.replaceState({}, '', '/login?password_reset=1');
-          setIsResetRoute(false);
-        }}
-      />
-    );
-  }
+  if (isResetRoute) return <ResetPasswordPage onComplete={() => { window.history.replaceState({}, '', '/login?password_reset=1'); setIsResetRoute(false); }} />;
 
   if (!user) {
     return <AuthPage onSuccessNotice={(msg) => announce(msg, 'success')} />;
   }
 
-  const navigateToPage = (pageId: string, replace = false) => {
-    const validPage = getValidPageForUser(pageId, user.role);
-
-    if (user.role === 'tenant') {
-      if (pageId === 'inquiries') {
-        setTenantRentalSection('applications');
-      } else if (pageId === 'leases') {
-        setTenantRentalSection('rental');
-      }
+  const navigateToPage = (pageId: string, options?: { reviewRoomId?: number; invoiceId?: number | null }) => {
+    let destination = pageId;
+    let rentalSection: 'rental' | 'applications' = 'rental';
+    if (user.role === 'tenant' && pageId === 'inquiries') {
+      destination = 'leases';
+      rentalSection = 'applications';
     }
+    if (user.role === 'admin' && ['leases', 'billing'].includes(pageId)) {
+      destination = 'reports';
+    }
+    if (user.role === 'admin' && pageId === 'inquiries') {
+      destination = 'dashboard';
+    }
+    if (user.role === 'tenant' && pageId === 'leases') rentalSection = 'rental';
+    const requestedReviewRoomId = destination === 'rooms' ? options?.reviewRoomId ?? null : null;
+    const requestedInvoiceId = destination === 'billing' && options?.invoiceId && Number.isSafeInteger(options.invoiceId) && options.invoiceId > 0
+      ? options.invoiceId
+      : null;
+    const isCommonPage = destination === 'profile' || destination === 'notifications';
+    const isAllowedPage = NAV_ITEMS.some((item) => item.id === destination && item.roles.includes(user.role));
+    if (!isCommonPage && !isAllowedPage) destination = 'dashboard';
 
-    setCurrentPage(validPage);
-
-    const targetPath = `/${validPage}`;
-    if (window.location.pathname !== targetPath) {
-      if (replace) {
-        window.history.replaceState({}, '', targetPath);
-      } else {
-        window.history.pushState({}, '', targetPath);
-      }
+    setCurrentPage(destination);
+    if (destination === 'leases') setTenantRentalSection(rentalSection);
+    setReviewRoomId(requestedReviewRoomId);
+    setBillingInvoiceId(requestedInvoiceId);
+    const target = appPagePath(destination, rentalSection, requestedReviewRoomId, requestedInvoiceId);
+    if (`${window.location.pathname}${window.location.search}` !== target) {
+      window.history.pushState({}, '', target);
     }
   };
 
@@ -207,7 +217,7 @@ export const App: React.FC = () => {
       onNewNotification={announce}
     >
       {activePageId === 'dashboard' && <DashboardPage onNavigate={navigateToPage} onContactLandlord={contactLandlord} announce={announce} />}
-      {activePageId === 'rooms' && <RoomsPage announce={announce} onNavigate={navigateToPage} />}
+      {activePageId === 'rooms' && <RoomsPage announce={announce} onNavigate={navigateToPage} initialReviewRoomId={reviewRoomId} />}
       {activePageId === 'leases' && user.role === 'tenant' ? (
         <div className="tenant-rental-page">
           <nav className="tenant-rental-tabs" aria-label="My rental sections">
@@ -218,11 +228,11 @@ export const App: React.FC = () => {
               My Applications
             </button>
           </nav>
-          {tenantRentalSection === 'applications' ? <InquiriesPage announce={announce} /> : <LeasesPage announce={announce} />}
+          {tenantRentalSection === 'applications' ? <InquiriesPage announce={announce} onOpenLease={() => navigateToPage('leases')} /> : <LeasesPage announce={announce} onNavigate={navigateToPage} onOpenApplications={() => setTenantRentalSection('applications')} />}
         </div>
-      ) : activePageId === 'leases' ? <LeasesPage announce={announce} /> : null}
+      ) : activePageId === 'leases' ? <LeasesPage announce={announce} onNavigate={navigateToPage} /> : null}
       {activePageId === 'inquiries' && user.role !== 'tenant' && <InquiriesPage announce={announce} />}
-      {activePageId === 'billing' && <BillingPage announce={announce} />}
+      {activePageId === 'billing' && <BillingPage announce={announce} initialInvoiceId={billingInvoiceId} />}
       {activePageId === 'maintenance' && <MaintenancePage announce={announce} />}
       {activePageId === 'messages' && <MessagesPage announce={announce} initialLeaseId={messageLeaseId} onInitialConversationHandled={() => setMessageLeaseId(null)} />}
       {activePageId === 'reviews' && <ReviewsPage announce={announce} />}

@@ -6,6 +6,7 @@ interface ModalProps {
   title: string;
   children: React.ReactNode;
   maxWidth?: string;
+  dialogClassName?: string;
 }
 
 export const Modal: React.FC<ModalProps> = ({
@@ -14,6 +15,7 @@ export const Modal: React.FC<ModalProps> = ({
   title,
   children,
   maxWidth = '540px',
+  dialogClassName,
 }) => {
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -38,7 +40,7 @@ export const Modal: React.FC<ModalProps> = ({
       }}
     >
       <section
-        className="dialog"
+        className={`dialog${dialogClassName ? ` ${dialogClassName}` : ''}`}
         role="dialog"
         aria-modal="true"
         aria-labelledby="modal-title"

@@ -3,6 +3,7 @@ import { Lease } from './lease';
 export type ChargeCategory = 'CANTEEN' | 'APPLIANCE' | 'OTHER';
 export type ChargeStatus = 'pending' | 'billed' | 'invoiced' | 'void' | 'voided';
 export type InvoiceStatus = 'unpaid' | 'partial' | 'paid' | 'overdue';
+export type InvoiceType = 'regular' | 'first_month_rent' | 'security_deposit' | 'reservation_fee' | 'other_upfront';
 export type PaymentTransactionStatus = 'succeeded' | 'failed';
 
 export interface Charge {
@@ -53,6 +54,8 @@ export interface Invoice {
   invoice_number?: string;
   lease_id: number;
   billing_period: string;
+  invoice_type?: InvoiceType;
+  description?: string | null;
   base_rent: number | string;
   additional_charges_total: number | string;
   total_amount_due: number | string;

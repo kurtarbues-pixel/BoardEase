@@ -4,10 +4,10 @@ import { AppNotification } from '../../types/notification';
 import { Panel } from '../../components/Common/Panel';
 import { LoadingState, EmptyState, ErrorState } from '../../components/Common/States';
 import { formatBusinessDateTime } from '../../utils/date';
-import { notificationDestination } from '../../utils/notifications';
+import { notificationDestination, notificationInvoiceId } from '../../utils/notifications';
 
 type Filter = 'all' | 'unread' | 'read';
-interface Props { announce: (message: string, kind?: 'success' | 'error' | 'warning' | 'info') => void; onNavigate: (pageId: string) => void; }
+interface Props { announce: (message: string, kind?: 'success' | 'error' | 'warning' | 'info') => void; onNavigate: (pageId: string, options?: { invoiceId?: number | null }) => void; }
 
 export const NotificationsPage: React.FC<Props> = ({ announce, onNavigate }) => {
   const [items, setItems] = useState<AppNotification[]>([]);
@@ -36,7 +36,7 @@ export const NotificationsPage: React.FC<Props> = ({ announce, onNavigate }) => 
     catch (err: any) { announce(err.message || 'Could not update notifications.', 'error'); }
     finally { setUpdating(false); }
   };
-  const openNotification = async (item: AppNotification) => { await markRead(item); onNavigate(notificationDestination(item)); };
+  const openNotification = async (item: AppNotification) => { await markRead(item); const destination = notificationDestination(item); onNavigate(destination, destination === 'billing' ? { invoiceId: notificationInvoiceId(item) } : undefined); };
   return <div className="feature-page"><div className="welcome-block"><div><h2>Notifications</h2><p className="muted">Bookings, invoices, payments, maintenance, messages, and lease updates.</p></div><button type="button" className="button secondary" onClick={() => void markAllRead()} disabled={!unreadCount || updating}>{updating ? 'Updating…' : `Mark all read${unreadCount ? ` (${unreadCount})` : ''}`}</button></div>
     <Panel title="Your updates" description="Notifications are private to your account and refresh automatically.">
       <div className="notification-filters" role="group" aria-label="Filter notifications">{(['all', 'unread', 'read'] as Filter[]).map((value) => <button key={value} type="button" className={`filter-chip ${filter === value ? 'active' : ''}`} onClick={() => setFilter(value)}>{value[0].toUpperCase() + value.slice(1)}{value === 'unread' ? ` (${unreadCount})` : ''}</button>)}</div>
